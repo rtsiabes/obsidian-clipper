@@ -21,13 +21,14 @@ function parseXPostUrl(value) {
   globalThis.clipperPcloudXPlugin = true;
 
   const cards = 'article, [role="article"], [data-testid="tweet"]';
-  const quoteSelector = '[data-testid="quoteTweet"], [data-testid="quotedTweet"], [role="link"]';
+  const quoteSelector = '[data-testid="quoteTweet"], [data-testid="quotedTweet"], [role="link"], [data-href*="/status/"]';
   const textSelector = '[data-testid="tweetText" i], [data-testid="tweet-text" i], [data-testid="postText" i], div[lang][dir]';
   const headerSelector = '[data-testid="User-Name" i], [data-testid="userName" i]';
   const moreSelector = '[data-testid="tweet-text-show-more-link"], [data-testid="tweetTextShowMore"]';
   const buttonSelector = '[data-clipper-pcloud-x-button]';
-  const bookmarkSelector = '[data-testid="bookmark" i], [data-testid="removeBookmark" i], [data-testid="unbookmark" i]';
-  const shareSelector = '[data-testid="share" i], [data-testid="shareButton" i], button[aria-label="Share post" i], button[aria-label="Share" i]';
+  const bookmarkSelector = '[data-testid="bookmark" i], [data-testid="removeBookmark" i], [data-testid="unbookmark" i], [data-testid*="bookmark" i][role="button"], button[data-testid*="bookmark" i], [data-engagement-action="bookmark"] button, button[data-engagement-action="bookmark"]';
+  const shareSelector = '[data-testid="share" i], [data-testid="shareButton" i], button[aria-label="Share post" i], button[aria-label="Share" i], button[data-engagement-action="share"], [data-engagement-action="share"] button';
+  const replySelector = '[data-testid="reply"], button[data-engagement-action="reply"], [data-engagement-action="reply"] button';
 
   function visible(node) {
     return Boolean(node?.getClientRects().length && !node.closest('[hidden], [aria-hidden="true"]') && getComputedStyle(node).visibility !== 'hidden');
@@ -35,7 +36,7 @@ function parseXPostUrl(value) {
 
   function quoteIn(card) {
     const candidates = [...card.querySelectorAll(quoteSelector), ...card.querySelectorAll(cards)];
-    return candidates.find(node => visible(node) && !node.closest(textSelector) && !node.querySelector('[data-testid="reply"]') && (
+    return candidates.find(node => visible(node) && !node.closest(textSelector) && !node.querySelector(replySelector) && (
       node.matches('[data-testid="quoteTweet"], [data-testid="quotedTweet"]') ||
       (node.querySelector(headerSelector) && node.querySelector(`${textSelector}, [data-testid="tweetPhoto"], video`)) ||
       node.querySelector(textSelector)
@@ -129,7 +130,10 @@ function parseXPostUrl(value) {
     const text = scoped(card, quote, textSelector)[0];
     const statusLinks = scoped(card, quote, 'a[href*="/status/"], a[href*="/statuses/"]')
       .filter(anchor => !anchor.closest(textSelector));
-    const post = [time?.closest('a'), ...statusLinks, card].map(postLink).find(Boolean);
+    const rowId = /^tweet-(\d+)$/.exec(card.closest('[data-key^="tweet-"]')?.getAttribute('data-key') || '')?.[1];
+    const pagePost = parseXPostUrl(location.href);
+    const post = [time?.closest('a'), ...statusLinks, card].map(postLink).find(Boolean)
+      || (rowId && !card.matches(quoteSelector) && (pagePost?.id === rowId ? pagePost : parseXPostUrl(`https://x.com/i/web/status/${rowId}`)));
     const rendered = renderedText(text, card);
     const more = scoped(card, quote, moreSelector)[0];
     const moreLabel = more?.innerText.trim();
@@ -138,9 +142,11 @@ function parseXPostUrl(value) {
     const rawText = text?.innerText;
     const quoteHeader = !header && card.matches(quoteSelector) && rawText && card.innerText.includes(rawText)
       ? card.innerText.slice(0, card.innerText.indexOf(rawText)).trim() : '';
+    const profileLinks = scoped(card, quote, 'a[href]').filter(anchor => /^\/[a-z0-9_]+\/?$/i.test(anchor.pathname) && !anchor.closest(textSelector));
+    const profile = profileLinks.find(anchor => /^@[a-z0-9_]+$/i.test(anchor.innerText.trim()));
     const headerText = header?.innerText || quoteHeader;
-    const handle = post?.handle || /@([A-Za-z0-9_]{1,30})/.exec(headerText)?.[1] || '';
-    const authorLink = header && [...header.querySelectorAll('a[href]')].find(anchor => anchor.pathname.toLowerCase() === `/${handle.toLowerCase()}`);
+    const handle = post?.handle || /@([A-Za-z0-9_]{1,30})/.exec(headerText || profile?.innerText || '')?.[1] || '';
+    const authorLink = (header ? [...header.querySelectorAll('a[href]')] : profileLinks).find(anchor => anchor.pathname.toLowerCase() === `/${handle.toLowerCase()}` && anchor.innerText.trim() && !anchor.innerText.trim().startsWith('@'));
     const author = authorLink?.innerText.trim() || headerText.split(/\n|@/)[0].trim() || handle;
     const links = text ? [...text.querySelectorAll('a[href]')].filter(visible).map(anchor => (
       /^https?:\/\//i.test(anchor.title) ? anchor.title : anchor.href
@@ -204,11 +210,21 @@ function parseXPostUrl(value) {
   }
 
   function addButton(card) {
-    const quote = quoteIn(card);
-    const bookmark = scoped(card, quote, bookmarkSelector)[0];
-    const reply = scoped(card, quote, '[data-testid="reply"]')[0];
-    const share = scoped(card, quote, shareSelector)[0];
-    const bar = bookmark?.closest('[role="group"]') || reply?.closest('[role="group"]') || share?.closest('[role="group"]');
+    const bookmark = scoped(card, null, bookmarkSelector).at(-1);
+    const reply = scoped(card, null, replySelector).at(-1);
+    const share = scoped(card, null, shareSelector).at(-1);
+    const control = bookmark || share || reply;
+    if (!control) return;
+
+    let bar = control.closest('[role="group"]');
+    if (!bar || !card.contains(bar)) {
+      // Some X layouts use unlabelled flex rows for their action controls.
+      bar = control.parentElement;
+      while (bar && bar !== card && ![bookmark, reply, share].some(other => other && other !== control && bar.contains(other))) {
+        bar = bar.parentElement;
+      }
+      if (!bar || bar === card) bar = control.parentElement;
+    }
     if (!bar || !card.contains(bar)) return;
 
     let button = [...card.querySelectorAll(buttonSelector)].find(candidate => candidate.closest(cards) === card);
@@ -229,6 +245,8 @@ function parseXPostUrl(value) {
       });
     }
 
+    const icon = control.querySelector('svg');
+    if (icon) button.style.setProperty('--clipper-x-icon-color', getComputedStyle(icon).color);
     if (bookmark && bar.contains(bookmark)) {
       const slot = actionSlot(bookmark, bar);
       if (slot.nextElementSibling !== button) slot.after(button);
@@ -259,11 +277,11 @@ function parseXPostUrl(value) {
     }
     new MutationObserver(records => {
       for (const record of records) {
-        const card = record.target.closest(cards);
+        const card = record.target instanceof Element && record.target.closest(cards);
         if (card) queue(card);
         for (const node of record.addedNodes) queue(node);
       }
-    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'data-testid'] });
+    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'data-testid', 'data-engagement-action', 'role', 'aria-hidden'] });
     queue(document.body);
   }
 

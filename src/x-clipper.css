@@ -11,7 +11,7 @@
   border: 0 !important;
   border-radius: 50% !important;
   background: transparent !important;
-  color: inherit !important;
+  color: var(--clipper-x-icon-color, inherit) !important;
   position: relative !important;
   font: 22px/1 system-ui, sans-serif !important;
   cursor: pointer !important;
