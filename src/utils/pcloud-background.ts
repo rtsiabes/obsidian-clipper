@@ -1,5 +1,5 @@
 import browser from 'webextension-polyfill';
-import { parsePcloudRequest, PcloudDestination, pcloudNoteName, uploadPcloudFiles, verifyPcloudRequest } from './pcloud';
+import { exchangePcloudCode, parsePcloudRequest, PcloudDestination, pcloudNoteName, uploadPcloudFiles, verifyPcloudFolder, verifyPcloudRequest } from './pcloud';
 import { buildXClip, XPost } from './pcloud-x';
 
 const storageKey = 'pcloudDestination';
@@ -25,11 +25,31 @@ async function handle(request: Record<string, any>, sender: browser.Runtime.Mess
 			throw new Error('Connect pCloud in General settings, then save the post again.');
 		}
 		const files = await buildXClip(request.post as XPost);
-		await uploadPcloudFiles(config, files);
-		return { ok: true, file: files[0].name, attachments: files.length - 1 };
+		const names = await uploadPcloudFiles(config, files);
+		return { ok: true, file: names[0], folder: config.mode === 'direct' ? config.folderPath : undefined, attachments: files.length - 1 };
 	}
 	if (!extensionPage) throw new Error('Open the extension settings to connect pCloud.');
-	if (request.action === 'pcloud:get') return { ok: true, destination: await destination() };
+	if (request.action === 'pcloud:get') {
+		const config = await destination();
+		if (config?.mode === 'direct') {
+			const { token, ...settings } = config;
+			return { ok: true, destination: settings };
+		}
+		return { ok: true, destination: config };
+	}
+	if (request.action === 'pcloud:setDirect') {
+		const previous = await destination();
+		let token = String(request.token || '').trim();
+		if (request.authorizationCode) {
+			token = await exchangePcloudCode(request.region, String(request.clientId || ''), String(request.clientSecret || ''), String(request.authorizationCode));
+		} else if (!token && previous?.mode === 'direct') {
+			token = previous.token;
+		}
+		const config = await verifyPcloudFolder(token, request.region, String(request.folderPath || ''));
+		config.backupOnSave = Boolean(request.backupOnSave);
+		await browser.storage.local.set({ [storageKey]: config });
+		return { ok: true, folder: config.folderPath };
+	}
 	if (request.action === 'pcloud:set') {
 		const config = parsePcloudRequest(String(request.link || ''), request.region);
 		config.backupOnSave = Boolean(request.backupOnSave);
@@ -47,8 +67,8 @@ async function handle(request: Record<string, any>, sender: browser.Runtime.Mess
 		if (!config) throw new Error('Connect pCloud in General settings first.');
 		if (typeof request.content !== 'string' || request.content.length > 48 * 1024 * 1024) throw new Error('Invalid or oversized Markdown clip.');
 		const name = pcloudNoteName(String(request.name || 'Web clip'));
-		await uploadPcloudFiles(config, [{ name, blob: new Blob([request.content], { type: 'text/markdown;charset=utf-8' }) }]);
-		return { ok: true, file: name };
+		const names = await uploadPcloudFiles(config, [{ name, blob: new Blob([request.content], { type: 'text/markdown;charset=utf-8' }) }]);
+		return { ok: true, file: names[0], folder: config.mode === 'direct' ? config.folderPath : undefined };
 	}
 	throw new Error('Unknown pCloud action.');
 }

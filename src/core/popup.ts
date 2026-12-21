@@ -1303,15 +1303,15 @@ function showPcloudStatus(message: string) {
 	status.textContent = message;
 }
 
-async function sendPcloudClip(content: string, name: string, automatic: boolean): Promise<{ ok: boolean; skipped?: boolean; file?: string; error?: string }> {
-	return browser.runtime.sendMessage({ action: 'pcloud:backup', content, name, automatic }) as Promise<{ ok: boolean; skipped?: boolean; file?: string; error?: string }>;
+async function sendPcloudClip(content: string, name: string, automatic: boolean): Promise<{ ok: boolean; skipped?: boolean; file?: string; folder?: string; error?: string }> {
+	return browser.runtime.sendMessage({ action: 'pcloud:backup', content, name, automatic }) as Promise<{ ok: boolean; skipped?: boolean; file?: string; folder?: string; error?: string }>;
 }
 
 async function backupClip(content: string, name: string): Promise<boolean> {
 	try {
 		const reply = await sendPcloudClip(content, name, true);
 		if (!reply.ok) throw new Error(reply.error);
-		if (!reply.skipped) showPcloudStatus(`Backed up to pCloud: ${reply.file}`);
+		if (!reply.skipped) showPcloudStatus(`Backed up to pCloud: ${reply.folder ? reply.folder.replace(/\/$/, '') + '/' : ''}${reply.file}`);
 		return true;
 	} catch (error) {
 		showPcloudStatus(`pCloud backup failed: ${(error as Error).message}`);
@@ -1337,7 +1337,7 @@ async function handleSaveToPcloud(): Promise<void> {
 		const content = await generateFrontmatter(getPropertiesFromDOM()) + note.value;
 		const reply = await sendPcloudClip(content, name?.value || 'Web clip', false);
 		if (!reply.ok) throw new Error(reply.error);
-		showPcloudStatus(`Saved to pCloud: ${reply.file}`);
+		showPcloudStatus(`Saved to pCloud: ${reply.folder ? reply.folder.replace(/\/$/, '') + '/' : ''}${reply.file}`);
 		document.getElementById('more-dropdown')?.classList.remove('show');
 	} catch (error) {
 		showPcloudStatus(`pCloud upload failed: ${(error as Error).message}`);

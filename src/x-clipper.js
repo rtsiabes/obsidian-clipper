@@ -186,7 +186,8 @@ function parseXPostUrl(value) {
       const api = typeof browser !== 'undefined' ? browser : chrome;
       const reply = await api.runtime.sendMessage({ action: 'pcloud:saveXPost', post: serializablePost(post) });
       if (!reply?.ok) throw new Error(reply?.error || 'The extension did not respond.');
-      showStatus('Saved to pCloud: ' + reply.file + (reply.attachments ? ' (' + reply.attachments + ' media files)' : ''));
+      const folder = reply.folder ? reply.folder.replace(/\/$/, '') + '/' : '';
+      showStatus('Saved to pCloud: ' + folder + reply.file + (reply.attachments ? ' (' + reply.attachments + ' media files)' : ''));
     } catch (error) { showStatus(error.message || 'Could not save this post.'); }
     finally { button.disabled = false; }
   }
