@@ -1,5 +1,5 @@
 import browser from './browser-polyfill';
-import { Settings, ModelConfig, PropertyType, HistoryEntry, Provider, Rating } from '../types/types';
+import { Settings, ModelConfig, PropertyType, HistoryEntry, Provider, Rating, SaveBehavior } from '../types/types';
 import { debugLog } from './debug';
 
 export type { Settings, ModelConfig, PropertyType, HistoryEntry, Provider, Rating };
@@ -65,7 +65,7 @@ interface StorageData {
 		legacyMode?: boolean;
 		silentOpen?: boolean;
 		openBehavior?: boolean | 'popup' | 'embedded';
-		saveBehavior?: 'addToObsidian' | 'copyToClipboard' | 'saveFile';
+		saveBehavior?: SaveBehavior;
 	};
 	vaults?: string[];
 	highlighter_settings?: {

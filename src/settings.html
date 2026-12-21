@@ -46,6 +46,18 @@
 						</div>
 						<form id="general-settings-form">
 							<div class="setting-group">
+								<div class="setting-item setting-item-heading"><h3>pCloud backup</h3></div>
+								<div class="setting-items">
+									<div class="setting-item mod-horizontal">
+										<div class="setting-item-info"><label for="pcloud-request">File Request link</label><div class="setting-item-description">Create a File Request for your destination folder in <a href="https://my.pcloud.com/" target="_blank" rel="noopener">pCloud</a>. The upload-only link is stored on this browser.</div></div>
+										<div class="setting-item-control"><input id="pcloud-request" type="password" autocomplete="off" spellcheck="false" placeholder="https://…?code=…"></div>
+									</div>
+									<div class="setting-item mod-horizontal"><div class="setting-item-info"><label for="pcloud-region">Storage region</label></div><div class="setting-item-control"><select id="pcloud-region"><option value="us">United States</option><option value="eu">Europe</option></select></div></div>
+									<div class="setting-item mod-horizontal"><div class="setting-item-info"><label for="pcloud-backup">Back up saved clips automatically</label><div class="setting-item-description">Upload a copy of clips saved to Obsidian or as Markdown files.</div></div><div class="setting-item-control"><input id="pcloud-backup" type="checkbox"></div></div>
+									<div class="setting-item"><div class="setting-item-control"><button id="pcloud-connect" type="button">Verify and save</button> <button id="pcloud-disconnect" type="button">Disconnect</button></div><div id="pcloud-status" role="status" class="setting-item-description"></div></div>
+								</div>
+							</div>
+							<div class="setting-group">
 								<div class="setting-items">
 									<div id="usage-chart-container">
 										<div class="usage-chart-header">
@@ -162,6 +174,7 @@
 												<option value="addToObsidian" selected data-i18n="addToObsidian">Add to Obsidian</option>
 												<option value="copyToClipboard" data-i18n="copyToClipboard">Copy to clipboard</option>
 												<option value="saveFile" data-i18n="saveFile">Save file</option>
+												<option value="saveToPcloud" data-i18n="saveToPcloud">Save to pCloud</option>
 											</select>
 										</div>
 									</div>

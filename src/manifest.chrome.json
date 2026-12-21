@@ -1,10 +1,10 @@
 {
 	"manifest_version": 3,
 	"default_locale": "en",
-	"name": "Obsidian Web Clipper",
+	"name": "Obsidian Web Clipper + pCloud",
 	"homepage_url": "https://obsidian.md/",
 	"version": "1.8.6",
-	"description": "Save and highlight web pages in a private and durable format that you can access offline. The official extension for Obsidian.",
+	"description": "Clip Markdown to Obsidian or pCloud and save individual X posts.",
 	"permissions": [
 		"activeTab",
 		"clipboardWrite",
@@ -42,6 +42,11 @@
 		{
 			"matches": ["http://*/*", "https://*/*"],
 			"js": ["content-loader.js"]
+		},
+		{
+			"matches": ["https://*.x.com/*", "https://*.twitter.com/*"],
+			"js": ["x-clipper.js"],
+			"css": ["x-clipper.css"]
 		}
 	],
 	"web_accessible_resources": [

@@ -1,0 +1,38 @@
+param(
+    [string]$EdgePath = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
+    [string]$SigningKey = (Join-Path $PSScriptRoot '..\.pcloud-clipper-android.pem')
+)
+
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$dist = Join-Path $root 'dist'
+if (!(Test-Path (Join-Path $dist 'manifest.json'))) { throw 'Run npm run build:chrome first.' }
+$temp = Join-Path ([System.IO.Path]::GetTempPath()) ('clipper-android-' + [guid]::NewGuid().ToString())
+$stage = Join-Path $temp 'pcloud-clipper'
+New-Item -ItemType Directory -Path $stage | Out-Null
+try {
+    Copy-Item -Path "$dist\*" -Destination $stage -Recurse
+    $path = Join-Path $stage 'manifest.json'
+    $manifest = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+    $manifest.permissions = @($manifest.permissions | Where-Object { $_ -notin @('sidePanel', 'commands', 'contextMenus') })
+    $manifest.PSObject.Properties.Remove('commands')
+    $manifest.PSObject.Properties.Remove('side_panel')
+    $manifest.action = [pscustomobject]@{ default_title = 'Open Web Clipper' }
+    [System.IO.File]::WriteAllText($path, ($manifest | ConvertTo-Json -Depth 20), [System.Text.UTF8Encoding]::new($false))
+    $arguments = @("--pack-extension=`"$stage`"", "--user-data-dir=`"$temp\profile`"")
+    if (Test-Path -LiteralPath $SigningKey -PathType Leaf) {
+        $key = (Resolve-Path -LiteralPath $SigningKey).Path
+        $arguments += "--pack-extension-key=`"$key`""
+    }
+    Start-Process -FilePath $EdgePath -ArgumentList $arguments -WindowStyle Hidden -Wait
+    if (!(Test-Path -LiteralPath "$stage.crx")) { throw 'Edge failed to create a CRX.' }
+    if (Test-Path -LiteralPath "$stage.pem") { Copy-Item -LiteralPath "$stage.pem" -Destination $SigningKey }
+    New-Item -ItemType Directory -Path (Join-Path $root 'builds') -Force | Out-Null
+    $output = Join-Path $root 'builds\pcloud-clipper-android.crx'
+    Copy-Item -LiteralPath "$stage.crx" -Destination $output -Force
+    Get-Item -LiteralPath $output
+} finally {
+    $tempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd('\') + '\'
+    $resolved = (Resolve-Path -LiteralPath $temp).Path
+    if ($resolved.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -and (Split-Path -Leaf $resolved) -eq (Split-Path -Leaf $temp)) { Remove-Item -LiteralPath $resolved -Recurse -Force }
+}

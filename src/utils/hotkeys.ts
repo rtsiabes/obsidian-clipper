@@ -17,6 +17,7 @@ const commandNameToMessageKey: { [key: string]: string } = {
 };
 
 export async function getCommands (): Promise<Command[]> {
+	if (!browser.commands?.getAll) return [];
 	const commands = await browser.commands.getAll();
 	return commands.map(cmd => ({
 		name: cmd.name || '',

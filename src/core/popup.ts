@@ -254,7 +254,7 @@ function setupStorageListeners() {
 function setupMessageListeners() {
 	browser.runtime.onMessage.addListener((request: any, sender: browser.Runtime.MessageSender, sendResponse: (response?: any) => void) => {
 		if (request.action === "triggerQuickClip") {
-			handleClipObsidian().then(() => {
+			(loadedSettings?.saveBehavior === 'saveToPcloud' ? handleSaveToPcloud() : handleClipObsidian()).then(() => {
 				sendResponse({success: true});
 			}).catch((error) => {
 				console.error('Error in handleClipObsidian:', error);
@@ -1265,13 +1265,16 @@ async function handleSaveToDownloads() {
 		const frontmatter = await generateFrontmatter(properties);
 		const fileContent = frontmatter + noteContentField.value;
 
+		let saved = true;
 		await saveFile({
 			content: fileContent,
 			fileName,
 			mimeType: 'text/markdown',
 			tabId: currentTabId,
-			onError: (error) => showError('failedToSaveFile')
+			onError: () => { saved = false; showError('failedToSaveFile'); }
 		});
+		if (!saved) return;
+		await backupClip(fileContent, fileName);
 
 		const tabInfo = await getCurrentTabInfo();
 		await incrementStat('saveFile', vault, path, tabInfo.url, tabInfo.title);
@@ -1286,6 +1289,61 @@ async function handleSaveToDownloads() {
 	}
 }
 
+function showPcloudStatus(message: string) {
+	const clipButton = document.getElementById('clip-btn');
+	if (!clipButton) return;
+	let status = document.getElementById('pcloud-clip-status');
+	if (!status) {
+		status = document.createElement('p');
+		status.id = 'pcloud-clip-status';
+		status.setAttribute('role', 'status');
+		status.style.cssText = 'font-size: 12px; margin: 8px 0; overflow-wrap: anywhere;';
+		clipButton.parentElement?.after(status);
+	}
+	status.textContent = message;
+}
+
+async function sendPcloudClip(content: string, name: string, automatic: boolean): Promise<{ ok: boolean; skipped?: boolean; file?: string; error?: string }> {
+	return browser.runtime.sendMessage({ action: 'pcloud:backup', content, name, automatic }) as Promise<{ ok: boolean; skipped?: boolean; file?: string; error?: string }>;
+}
+
+async function backupClip(content: string, name: string): Promise<boolean> {
+	try {
+		const reply = await sendPcloudClip(content, name, true);
+		if (!reply.ok) throw new Error(reply.error);
+		if (!reply.skipped) showPcloudStatus(`Backed up to pCloud: ${reply.file}`);
+		return true;
+	} catch (error) {
+		showPcloudStatus(`pCloud backup failed: ${(error as Error).message}`);
+		return false;
+	}
+}
+
+async function handleSaveToPcloud(): Promise<void> {
+	const button = document.getElementById('clip-btn') as HTMLButtonElement | null;
+	const note = document.getElementById('note-content-field') as HTMLTextAreaElement | null;
+	const name = document.getElementById('note-name-field') as HTMLInputElement | null;
+	if (!note || button?.disabled) return;
+	if (button) button.disabled = true;
+	showPcloudStatus('Uploading Markdown to pCloud…');
+	try {
+		const interpretBtn = document.getElementById('interpret-btn') as HTMLButtonElement;
+		if (currentTemplate && generalSettings.interpreterEnabled && interpretBtn && collectPromptVariables(currentTemplate).length > 0) {
+			if (!interpretBtn.classList.contains('done')) {
+				if (!interpretBtn.classList.contains('processing')) interpretBtn.click();
+				await waitForInterpreter(interpretBtn);
+			}
+		}
+		const content = await generateFrontmatter(getPropertiesFromDOM()) + note.value;
+		const reply = await sendPcloudClip(content, name?.value || 'Web clip', false);
+		if (!reply.ok) throw new Error(reply.error);
+		showPcloudStatus(`Saved to pCloud: ${reply.file}`);
+		document.getElementById('more-dropdown')?.classList.remove('show');
+	} catch (error) {
+		showPcloudStatus(`pCloud upload failed: ${(error as Error).message}`);
+	} finally { if (button) button.disabled = false; }
+}
+
 function determineMainAction() {
 	const mainButton = document.getElementById('clip-btn');
 	const moreDropdown = document.getElementById('more-dropdown');
@@ -1297,6 +1355,13 @@ function determineMainAction() {
 
 	// Set up actions based on saved behavior
 	switch (loadedSettings.saveBehavior) {
+		case 'saveToPcloud':
+			mainButton.textContent = getMessage('saveToPcloud');
+			mainButton.onclick = () => handleSaveToPcloud();
+			addSecondaryAction(secondaryActions, 'addToObsidian', () => handleClipObsidian());
+			addSecondaryAction(secondaryActions, 'saveFile', handleSaveToDownloads);
+			addSecondaryAction(secondaryActions, 'copyToClipboard', copyContent);
+			break;
 		case 'copyToClipboard':
 			mainButton.textContent = getMessage('copyToClipboard');
 			mainButton.onclick = () => copyContent();
@@ -1318,6 +1383,7 @@ function determineMainAction() {
 			addSecondaryAction(secondaryActions, 'copyToClipboard', copyContent);
 			addSecondaryAction(secondaryActions, 'saveFile', handleSaveToDownloads);
 	}
+	if (loadedSettings.saveBehavior !== 'saveToPcloud') addSecondaryAction(secondaryActions, 'saveToPcloud', handleSaveToPcloud);
 }
 
 async function handleClipObsidian(): Promise<void> {
@@ -1357,6 +1423,7 @@ async function handleClipObsidian(): Promise<void> {
 		const noteName = isDailyNote ? '' : noteNameField?.value || '';
 		const path = isDailyNote ? '' : pathField?.value || '';
 
+		const backupSucceeded = await backupClip(fileContent, noteName || noteNameField?.value || `Daily note ${dayjs().format('YYYY-MM-DD')}`);
 		await saveToObsidian(fileContent, noteName, path, selectedVault, currentTemplate.behavior);
 		const tabInfo = await getCurrentTabInfo();
 		await incrementStat('addToObsidian', selectedVault, path, tabInfo.url, tabInfo.title);
@@ -1364,7 +1431,7 @@ async function handleClipObsidian(): Promise<void> {
 		lastSelectedVault = selectedVault;
 		await setLocalStorage('lastSelectedVault', lastSelectedVault);
 
-		if (!isSidePanel) {
+		if (!isSidePanel && backupSucceeded) {
 			setTimeout(() => window.close(), 500);
 		}
 	} catch (error) {
@@ -1405,6 +1472,7 @@ function getActionIcon(actionType: string): string {
 	switch (actionType) {
 		case 'copyToClipboard': return 'copy';
 		case 'saveFile': return 'file-down';
+		case 'saveToPcloud': return 'cloud-upload';
 		case 'addToObsidian': return 'pen-line';
 		default: return 'plus';
 	}

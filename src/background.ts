@@ -8,6 +8,9 @@ import { Settings } from './types/types';
 import { debugLog } from './utils/debug';
 import { incrementStat } from './utils/storage-utils';
 import { hasStoredHighlights } from './utils/url-utils';
+import { registerPcloudMessages } from './utils/pcloud-background';
+
+registerPcloudMessages();
 
 const enMessages: Record<string, { message: string }> = require('./_locales/en/messages.json');
 
@@ -650,7 +653,7 @@ browser.runtime.onMessage.addListener((request: unknown, sender: browser.Runtime
 
 		if (typedRequest.action === "openOptionsPage") {
 			try {
-				if (typeof browser.runtime.openOptionsPage === 'function') {
+				if (!androidBuild && typeof browser.runtime.openOptionsPage === 'function') {
 					// Chrome way
 					browser.runtime.openOptionsPage();
 				} else {
@@ -806,7 +809,7 @@ browser.runtime.onMessage.addListener((request: unknown, sender: browser.Runtime
 	return undefined;
 });
 
-browser.commands.onCommand.addListener(async (command, tab) => {
+browser.commands?.onCommand?.addListener(async (command, tab) => {
 	// Some browsers (e.g. Orion) don't pass the tab parameter, so fall back to querying
 	if (!tab?.id) {
 		const tabs = await browser.tabs.query({active: true, currentWindow: true});
@@ -834,7 +837,7 @@ browser.commands.onCommand.addListener(async (command, tab) => {
 });
 
 const debouncedUpdateContextMenu = debounce(async (tabId: number) => {
-	if (isContextMenuCreating) {
+	if (isContextMenuCreating || !browser.contextMenus?.removeAll) {
 		return;
 	}
 	isContextMenuCreating = true;
@@ -896,7 +899,7 @@ const debouncedUpdateContextMenu = debounce(async (tabId: number) => {
 			];
 
 		const browserType = await detectBrowser();
-		if (browserType === 'chrome') {
+		if (browserType === 'chrome' && typeof chrome.sidePanel?.open === 'function') {
 			menuItems.push({
 				id: 'open-side-panel',
 				title: getMessage('openSidePanel'),
@@ -914,7 +917,7 @@ const debouncedUpdateContextMenu = debounce(async (tabId: number) => {
 	}
 }, 100); // 100ms debounce time
 
-browser.contextMenus.onClicked.addListener(async (info, tab) => {
+browser.contextMenus?.onClicked?.addListener(async (info, tab) => {
 	if (info.menuItemId === "open-obsidian-clipper") {
 		openPopup();
 	} else if (info.menuItemId === "enter-highlighter" && tab && tab.id) {
@@ -1110,8 +1113,10 @@ async function injectReaderScript(tabId: number) {
 // When set to 'reader' or 'embedded', clear the popup so action.onClicked fires
 // instead, handling the action directly without briefly opening the popup.
 const validOpenBehaviors: Settings['openBehavior'][] = ['popup', 'embedded', 'reader'];
+const androidBuild = !browser.runtime.getManifest().action?.default_popup;
 
 function parseOpenBehavior(raw: string | undefined): Settings['openBehavior'] {
+	if (androidBuild && (!raw || raw === 'popup')) return 'embedded';
 	return validOpenBehaviors.includes(raw as Settings['openBehavior']) ? raw as Settings['openBehavior'] : 'popup';
 }
 
@@ -1128,7 +1133,7 @@ async function updateActionPopup(openBehavior?: Settings['openBehavior']): Promi
 	}
 }
 
-let currentOpenBehavior: Settings['openBehavior'] = 'popup';
+let currentOpenBehavior: Settings['openBehavior'] = androidBuild ? 'embedded' : 'popup';
 
 // In reader/embedded mode, opens embedded iframe instead of popup.
 async function openPopup(): Promise<void> {

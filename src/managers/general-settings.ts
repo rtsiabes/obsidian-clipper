@@ -8,7 +8,8 @@ import { createElementWithClass, createElementWithHTML } from '../utils/dom-util
 import { createDefaultTemplate, getTemplates, saveTemplateSettings } from '../managers/template-manager';
 import { updateTemplateList, showTemplateEditor } from '../managers/template-ui';
 import { exportAllSettings, importAllSettings } from '../utils/import-export';
-import { Settings, Template } from '../types/types';
+import { Settings, Template, SaveBehavior } from '../types/types';
+import { initializePcloudSettings } from './pcloud-settings';
 import { exportHighlights, importHighlights } from './highlights-manager';
 import { getMessage, setupLanguageAndDirection } from '../utils/i18n';
 import { debounce } from '../utils/debounce';
@@ -227,6 +228,7 @@ export function initializeGeneralSettings(): void {
 		initializeHighlighterSettings();
 		initializeExportHighlightsButton();
 		initializeSaveBehaviorDropdown();
+		void initializePcloudSettings();
 		await initializeUsageChart();
 
 		// Initialize feedback modal close button
@@ -367,7 +369,7 @@ function initializeSaveBehaviorDropdown(): void {
 
     dropdown.value = generalSettings.saveBehavior;
     dropdown.addEventListener('change', () => {
-        const newValue = dropdown.value as 'addToObsidian' | 'copyToClipboard' | 'saveFile';
+        const newValue = dropdown.value as SaveBehavior;
         saveSettings({ saveBehavior: newValue });
     });
 }
