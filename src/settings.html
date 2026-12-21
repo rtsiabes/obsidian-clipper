@@ -48,13 +48,19 @@
 							<div class="setting-group">
 								<div class="setting-item setting-item-heading"><h3>pCloud backup</h3></div>
 								<div class="setting-items">
-									<div class="setting-item mod-horizontal"><div class="setting-item-info"><label for="pcloud-mode">Upload method</label></div><div class="setting-item-control"><select id="pcloud-mode"><option value="direct">Direct to folder (OAuth)</option><option value="request">File Request link</option></select></div></div>
+									<div class="setting-item mod-horizontal"><div class="setting-item-info"><label for="pcloud-mode">Upload method</label></div><div class="setting-item-control"><select id="pcloud-mode"><option value="webdav">Direct to folder (WebDAV)</option><option value="direct">Direct to folder (OAuth)</option><option value="request">File Request link</option></select></div></div>
 									<div id="pcloud-request-fields" class="setting-item mod-horizontal is-hidden">
 										<div class="setting-item-info"><label for="pcloud-request">File Request link</label><div class="setting-item-description">Create a File Request for your destination folder in <a href="https://my.pcloud.com/" target="_blank" rel="noopener">pCloud</a>. The upload-only link is stored on this browser.</div></div>
 										<div class="setting-item-control"><input id="pcloud-request" type="password" autocomplete="off" spellcheck="false" placeholder="https://…?code=…"></div>
 									</div>
-									<div id="pcloud-direct-fields">
+									<div id="pcloud-folder-fields">
 										<div class="setting-item mod-horizontal"><div class="setting-item-info"><label for="pcloud-folder">Destination folder</label><div class="setting-item-description">Enter an existing folder path, for example /Obsidian/Vault/Clippings.</div></div><div class="setting-item-control"><input id="pcloud-folder" type="text" value="/WebArchive" autocomplete="off" spellcheck="false"></div></div>
+									</div>
+									<div id="pcloud-webdav-fields">
+										<div class="setting-item mod-horizontal"><div class="setting-item-info"><label for="pcloud-username">pCloud email</label></div><div class="setting-item-control"><input id="pcloud-username" type="email" autocomplete="off" spellcheck="false"></div></div>
+										<div class="setting-item mod-horizontal"><div class="setting-item-info"><label for="pcloud-password">pCloud password</label><div class="setting-item-description">Stored locally on this browser. If two-factor authentication is enabled, approve the pCloud sign-in notification and retry.</div></div><div class="setting-item-control"><input id="pcloud-password" type="password" autocomplete="off"></div></div>
+									</div>
+									<div id="pcloud-direct-fields" class="is-hidden">
 										<div class="setting-item mod-horizontal"><div class="setting-item-info"><label for="pcloud-token">OAuth access token</label><div class="setting-item-description">Use an existing token or authorize below. The token is kept on this browser.</div></div><div class="setting-item-control"><input id="pcloud-token" type="password" autocomplete="off" spellcheck="false" placeholder="Enter access token"></div></div>
 										<details class="setting-item"><summary>Authorize with a pCloud OAuth app</summary><div class="setting-item-description">Register a personal application in <a href="https://docs.pcloud.com/my_apps/" target="_blank" rel="noopener">pCloud My Apps</a>, then authorize it below. pCloud may require approval for new apps.</div>
 											<div class="setting-item mod-horizontal"><label for="pcloud-client-id">Client ID</label><input id="pcloud-client-id" type="text" autocomplete="off" spellcheck="false"></div>

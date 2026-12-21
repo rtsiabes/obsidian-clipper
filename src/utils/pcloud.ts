@@ -1,10 +1,12 @@
 export type PcloudRegion = 'us' | 'eu';
 export interface PcloudRequestDestination { mode?: 'request'; code: string; region: PcloudRegion; backupOnSave: boolean }
 export interface PcloudDirectDestination { mode: 'direct'; token: string; region: PcloudRegion; folderPath: string; folderId: string; backupOnSave: boolean }
-export type PcloudDestination = PcloudRequestDestination | PcloudDirectDestination;
+export interface PcloudWebDavDestination { mode: 'webdav'; username: string; password: string; region: PcloudRegion; folderPath: string; backupOnSave: boolean }
+export type PcloudDestination = PcloudRequestDestination | PcloudDirectDestination | PcloudWebDavDestination;
 export interface PcloudFile { name: string; blob: Blob }
 
 const hosts = { us: 'api.pcloud.com', eu: 'eapi.pcloud.com' };
+const webDavHosts = { us: 'webdav.pcloud.com', eu: 'ewebdav.pcloud.com' };
 
 export function parsePcloudRequest(value: string, region: PcloudRegion): PcloudRequestDestination {
 	let code = value.trim().replace(/&amp;/gi, '&');
@@ -122,9 +124,66 @@ async function uploadDirect(destination: PcloudDirectDestination, files: PcloudF
 	return files.map((file, index) => typeof result.metadata?.[index]?.name === 'string' ? result.metadata[index].name : file.name);
 }
 
+function webDavUrl(destination: PcloudWebDavDestination, filename?: string): string {
+	if (!Object.prototype.hasOwnProperty.call(webDavHosts, destination.region)) throw new Error('Choose your pCloud storage region.');
+	const folder = normalizePcloudFolder(destination.folderPath).split('/').filter(Boolean).map(encodeURIComponent).join('/');
+	if (filename && (filename === '.' || filename === '..' || /[\\/\x00-\x1f]/.test(filename))) throw new Error('Invalid clip filename.');
+	return `https://${webDavHosts[destination.region]}/${folder ? folder + '/' : ''}${filename ? encodeURIComponent(filename) : ''}`;
+}
+
+function webDavAuthorization(destination: PcloudWebDavDestination): string {
+	if (!destination.username.trim() || destination.username.includes(':') || !destination.password) throw new Error('Enter your pCloud email and password.');
+	const bytes = new TextEncoder().encode(`${destination.username}:${destination.password}`);
+	return `Basic ${btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''))}`;
+}
+
+function checkWebDavResponse(response: Response, operation: string): void {
+	if (response.status === 401 || response.status === 403) throw new Error('pCloud WebDAV authorization failed. Check your email, password and region, and approve the sign-in notification if you use two-factor authentication.');
+	if (response.status === 404 || response.status === 409) throw new Error('That pCloud folder does not exist. Create it in pCloud or choose another folder.');
+	if (!response.ok) throw new Error(`pCloud WebDAV returned HTTP ${response.status} while trying to ${operation}.`);
+}
+
+export async function verifyPcloudWebDav(username: string, password: string, region: PcloudRegion, path: string, fetcher = fetch): Promise<PcloudWebDavDestination> {
+	const destination: PcloudWebDavDestination = { mode: 'webdav', username: username.trim(), password, region, folderPath: normalizePcloudFolder(path), backupOnSave: false };
+	const response = await fetcher(webDavUrl(destination), {
+		method: 'PROPFIND', headers: { Authorization: webDavAuthorization(destination), Depth: '0', 'Content-Type': 'application/xml' },
+		body: '<?xml version="1.0"?><propfind xmlns="DAV:"><prop><resourcetype/></prop></propfind>', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(30000)
+	});
+	checkWebDavResponse(response, 'verify the destination folder');
+	if (response.status !== 207 || !/<(?:[\w.-]+:)?collection\b[^>]*\/?\s*>/i.test(await response.text())) throw new Error('pCloud did not return an existing WebDAV folder.');
+	return destination;
+}
+
+async function uploadWebDav(destination: PcloudWebDavDestination, files: PcloudFile[], fetcher: typeof fetch): Promise<string[]> {
+	const authorization = webDavAuthorization(destination);
+	const names = files.map(file => file.name);
+	// Upload attachments first so a successful Markdown save has all referenced media available.
+	const order = [...files.keys()].slice(1).concat(0);
+	for (const index of order) {
+		const file = files[index];
+		const extension = /\.[^.]+$/.exec(file.name)?.[0] || '';
+		const stem = extension ? file.name.slice(0, -extension.length) : file.name;
+		for (let attempt = 0; ; attempt++) {
+			const name = attempt ? `${stem} (${attempt + 1})${extension}` : file.name;
+			const response = await fetcher(webDavUrl(destination, name), { method: 'PUT', body: file.blob,
+				headers: { Authorization: authorization, 'If-None-Match': '*', 'Content-Type': file.blob.type || 'application/octet-stream' },
+				credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(120000) });
+			if (response.status === 412) {
+				if (index !== 0 || attempt >= 99) throw new Error('A file with the same name already exists in the pCloud folder. Try saving again.');
+				continue;
+			}
+			checkWebDavResponse(response, 'upload the clip');
+			names[index] = name;
+			break;
+		}
+	}
+	return names;
+}
+
 export async function uploadPcloudFiles(destination: PcloudDestination, files: PcloudFile[], fetcher = fetch): Promise<string[]> {
 	if (!files.length) throw new Error('No files to save.');
 	if (destination.mode === 'direct') return uploadDirect(destination, files, fetcher);
+	if (destination.mode === 'webdav') return uploadWebDav(destination, files, fetcher);
 	await requestPcloud(destination, files, fetcher);
 	return files.map(file => file.name);
 }

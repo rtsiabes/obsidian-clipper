@@ -1,5 +1,5 @@
 import browser from 'webextension-polyfill';
-import { exchangePcloudCode, parsePcloudRequest, PcloudDestination, pcloudNoteName, uploadPcloudFiles, verifyPcloudFolder, verifyPcloudRequest } from './pcloud';
+import { exchangePcloudCode, parsePcloudRequest, PcloudDestination, pcloudNoteName, uploadPcloudFiles, verifyPcloudFolder, verifyPcloudRequest, verifyPcloudWebDav } from './pcloud';
 import { buildXClip, XPost } from './pcloud-x';
 
 const storageKey = 'pcloudDestination';
@@ -26,7 +26,7 @@ async function handle(request: Record<string, any>, sender: browser.Runtime.Mess
 		}
 		const files = await buildXClip(request.post as XPost);
 		const names = await uploadPcloudFiles(config, files);
-		return { ok: true, file: names[0], folder: config.mode === 'direct' ? config.folderPath : undefined, attachments: files.length - 1 };
+		return { ok: true, file: names[0], folder: 'folderPath' in config ? config.folderPath : undefined, attachments: files.length - 1 };
 	}
 	if (!extensionPage) throw new Error('Open the extension settings to connect pCloud.');
 	if (request.action === 'pcloud:get') {
@@ -35,7 +35,20 @@ async function handle(request: Record<string, any>, sender: browser.Runtime.Mess
 			const { token, ...settings } = config;
 			return { ok: true, destination: settings };
 		}
+		if (config?.mode === 'webdav') {
+			const { password, ...settings } = config;
+			return { ok: true, destination: settings };
+		}
 		return { ok: true, destination: config };
+	}
+	if (request.action === 'pcloud:setWebDav') {
+		const previous = await destination();
+		const username = String(request.username || '').trim();
+		const password = String(request.password || '') || (previous?.mode === 'webdav' && previous.username === username ? previous.password : '');
+		const config = await verifyPcloudWebDav(username, password, request.region, String(request.folderPath || ''));
+		config.backupOnSave = Boolean(request.backupOnSave);
+		await browser.storage.local.set({ [storageKey]: config });
+		return { ok: true, folder: config.folderPath };
 	}
 	if (request.action === 'pcloud:setDirect') {
 		const previous = await destination();
@@ -68,7 +81,7 @@ async function handle(request: Record<string, any>, sender: browser.Runtime.Mess
 		if (typeof request.content !== 'string' || request.content.length > 48 * 1024 * 1024) throw new Error('Invalid or oversized Markdown clip.');
 		const name = pcloudNoteName(String(request.name || 'Web clip'));
 		const names = await uploadPcloudFiles(config, [{ name, blob: new Blob([request.content], { type: 'text/markdown;charset=utf-8' }) }]);
-		return { ok: true, file: names[0], folder: config.mode === 'direct' ? config.folderPath : undefined };
+		return { ok: true, file: names[0], folder: 'folderPath' in config ? config.folderPath : undefined };
 	}
 	throw new Error('Unknown pCloud action.');
 }

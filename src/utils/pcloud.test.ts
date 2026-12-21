@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { defaultPcloudFolder, exchangePcloudCode, normalizePcloudFolder, parsePcloudRequest, pcloudAuthorizationUrl, uploadPcloudFiles, verifyPcloudFolder } from './pcloud';
+import { defaultPcloudFolder, exchangePcloudCode, normalizePcloudFolder, parsePcloudRequest, pcloudAuthorizationUrl, uploadPcloudFiles, verifyPcloudFolder, verifyPcloudWebDav } from './pcloud';
 import { buildXClip, XPost } from './pcloud-x';
 
 describe('pCloud File Request backup', () => {
@@ -83,5 +83,36 @@ describe('direct pCloud folder upload', () => {
 			return new Response(JSON.stringify({ result: 0, access_token: 'ExampleToken' }));
 		});
 		expect(await exchangePcloudCode('eu', 'ExampleClient', 'ExampleSecret', 'ExampleCode', fetcher as typeof fetch)).toBe('ExampleToken');
+	});
+});
+
+describe('pCloud WebDAV', () => {
+	it('verifies the folder and uploads directly with Basic authorization, preserving attachments and handling note conflicts', async () => {
+		const verify = vi.fn(async (address: string, options: RequestInit) => {
+			expect(address).toBe('https://ewebdav.pcloud.com/Obsidian/Vault/Clippings%20%26%20Notes/');
+			expect(options.method).toBe('PROPFIND');
+			expect(new Headers(options.headers).get('Authorization')).toBe('Basic ' + btoa('person@example.com:example:password'));
+			expect(new Headers(options.headers).get('Depth')).toBe('0');
+			return new Response('<D:multistatus xmlns:D="DAV:"><D:response><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:propstat></D:response></D:multistatus>', { status: 207 });
+		});
+		const destination = await verifyPcloudWebDav('person@example.com', 'example:password', 'eu', '/Obsidian/Vault/Clippings & Notes', verify as typeof fetch);
+		const uploads: string[] = [];
+		const upload = vi.fn(async (address: string, options: RequestInit) => {
+			const name = decodeURIComponent(new URL(address).pathname.split('/').pop()!);
+			uploads.push(name);
+			expect(options.method).toBe('PUT');
+			expect(new Headers(options.headers).get('If-None-Match')).toBe('*');
+			expect(options.redirect).toBe('error');
+			return new Response(null, { status: name === 'Note.md' ? 412 : 201 });
+		});
+		expect(await uploadPcloudFiles(destination, [{ name: 'Note.md', blob: new Blob(['![image](photo.png)']) }, { name: 'photo.png', blob: new Blob(['image']) }], upload as typeof fetch)).toEqual(['Note (2).md', 'photo.png']);
+		expect(uploads).toEqual(['photo.png', 'Note.md', 'Note (2).md']);
+	});
+
+	it('reports rejected authorization and missing folders before saving credentials', async () => {
+		const rejected = vi.fn(async () => new Response(null, { status: 401 }));
+		await expect(verifyPcloudWebDav('user@example.com', 'secret', 'us', '/WebArchive', rejected as typeof fetch)).rejects.toThrow('authorization failed');
+		const missing = vi.fn(async () => new Response(null, { status: 404 }));
+		await expect(verifyPcloudWebDav('user@example.com', 'secret', 'us', '/WebArchive', missing as typeof fetch)).rejects.toThrow('does not exist');
 	});
 });

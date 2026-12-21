@@ -3,7 +3,7 @@
 	"default_locale": "en",
 	"name": "Obsidian Web Clipper + pCloud",
 	"homepage_url": "https://obsidian.md/",
-	"version": "1.8.6.3",
+	"version": "1.8.6.4",
 	"description": "Clip Markdown to Obsidian or pCloud and save individual X posts.",
 	"permissions": [
 		"activeTab",
