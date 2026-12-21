@@ -1,4 +1,4 @@
-.clipper-pcloud-x-button {
+.clipper-drive-x-button {
   box-sizing: border-box !important;
   appearance: none !important;
   display: inline-grid !important;
@@ -16,10 +16,10 @@
   font: 22px/1 system-ui, sans-serif !important;
   cursor: pointer !important;
 }
-.clipper-pcloud-x-button::before { content: '↓'; transform: translateY(-3px); }
-.clipper-pcloud-x-button::after { content: ''; position: absolute; bottom: 8px; width: 13px; height: 5px; border: 1.5px solid currentColor; border-top: 0; border-radius: 0 0 2px 2px; }
-.clipper-pcloud-x-button:hover, .clipper-pcloud-x-button:focus-visible { color: #b27b00 !important; background: #f5be3033 !important; }
-.clipper-pcloud-x-button:disabled { opacity: .5; cursor: wait !important; }
+.clipper-drive-x-button::before { content: '↓'; transform: translateY(-3px); }
+.clipper-drive-x-button::after { content: ''; position: absolute; bottom: 8px; width: 13px; height: 5px; border: 1.5px solid currentColor; border-top: 0; border-radius: 0 0 2px 2px; }
+.clipper-drive-x-button:hover, .clipper-drive-x-button:focus-visible { color: #b27b00 !important; background: #f5be3033 !important; }
+.clipper-drive-x-button:disabled { opacity: .5; cursor: wait !important; }
 
-.clipper-pcloud-notice { position:fixed; z-index:2147483647; right:12px; bottom:16px; max-width:calc(100vw - 24px); box-sizing:border-box; padding:14px; border:1px solid GrayText; border-radius:10px; color:CanvasText; background:Canvas; color-scheme:light dark; font:15px/1.5 system-ui,sans-serif; overflow-wrap:anywhere; pointer-events:none; }
-.clipper-pcloud-notice-dismiss { display:block; margin-top:8px; padding:4px 12px; border:1px solid GrayText; border-radius:5px; background:Canvas; color:CanvasText; font:inherit; cursor:pointer; pointer-events:auto; }
+.clipper-drive-notice { position:fixed; z-index:2147483647; right:12px; bottom:16px; max-width:calc(100vw - 24px); box-sizing:border-box; padding:14px; border:1px solid GrayText; border-radius:10px; color:CanvasText; background:Canvas; color-scheme:light dark; font:15px/1.5 system-ui,sans-serif; overflow-wrap:anywhere; pointer-events:none; }
+.clipper-drive-notice-dismiss { display:block; margin-top:8px; padding:4px 12px; border:1px solid GrayText; border-radius:5px; background:Canvas; color:CanvasText; font:inherit; cursor:pointer; pointer-events:auto; }

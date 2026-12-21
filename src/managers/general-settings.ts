@@ -9,7 +9,7 @@ import { createDefaultTemplate, getTemplates, saveTemplateSettings } from '../ma
 import { updateTemplateList, showTemplateEditor } from '../managers/template-ui';
 import { exportAllSettings, importAllSettings } from '../utils/import-export';
 import { Settings, Template, SaveBehavior } from '../types/types';
-import { initializePcloudSettings } from './pcloud-settings';
+import { initializeDriveSettings } from './drive-settings';
 import { exportHighlights, importHighlights } from './highlights-manager';
 import { getMessage, setupLanguageAndDirection } from '../utils/i18n';
 import { debounce } from '../utils/debounce';
@@ -228,7 +228,7 @@ export function initializeGeneralSettings(): void {
 		initializeHighlighterSettings();
 		initializeExportHighlightsButton();
 		initializeSaveBehaviorDropdown();
-		void initializePcloudSettings();
+		void initializeDriveSettings();
 		await initializeUsageChart();
 
 		// Initialize feedback modal close button

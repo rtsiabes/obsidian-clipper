@@ -254,7 +254,7 @@ function setupStorageListeners() {
 function setupMessageListeners() {
 	browser.runtime.onMessage.addListener((request: any, sender: browser.Runtime.MessageSender, sendResponse: (response?: any) => void) => {
 		if (request.action === "triggerQuickClip") {
-			(loadedSettings?.saveBehavior === 'saveToPcloud' ? handleSaveToPcloud() : handleClipObsidian()).then(() => {
+			(loadedSettings?.saveBehavior === 'saveToDrive' ? handleSaveToDrive() : handleClipObsidian()).then(() => {
 				sendResponse({success: true});
 			}).catch((error) => {
 				console.error('Error in handleClipObsidian:', error);
@@ -1289,13 +1289,13 @@ async function handleSaveToDownloads() {
 	}
 }
 
-function showPcloudStatus(message: string) {
+function showDriveStatus(message: string) {
 	const clipButton = document.getElementById('clip-btn');
 	if (!clipButton) return;
-	let status = document.getElementById('pcloud-clip-status');
+	let status = document.getElementById('drive-clip-status');
 	if (!status) {
 		status = document.createElement('p');
-		status.id = 'pcloud-clip-status';
+		status.id = 'drive-clip-status';
 		status.setAttribute('role', 'status');
 		status.style.cssText = 'font-size: 12px; margin: 8px 0; overflow-wrap: anywhere;';
 		clipButton.parentElement?.after(status);
@@ -1303,29 +1303,29 @@ function showPcloudStatus(message: string) {
 	status.textContent = message;
 }
 
-async function sendPcloudClip(content: string, name: string, automatic: boolean): Promise<{ ok: boolean; skipped?: boolean; file?: string; folder?: string; error?: string }> {
-	return browser.runtime.sendMessage({ action: 'pcloud:backup', content, name, automatic }) as Promise<{ ok: boolean; skipped?: boolean; file?: string; folder?: string; error?: string }>;
+async function sendDriveClip(content: string, name: string, automatic: boolean): Promise<{ ok: boolean; skipped?: boolean; file?: string; folder?: string; error?: string }> {
+	return browser.runtime.sendMessage({ action: 'drive:backup', content, name, automatic }) as Promise<{ ok: boolean; skipped?: boolean; file?: string; folder?: string; error?: string }>;
 }
 
 async function backupClip(content: string, name: string): Promise<boolean> {
 	try {
-		const reply = await sendPcloudClip(content, name, true);
+		const reply = await sendDriveClip(content, name, true);
 		if (!reply.ok) throw new Error(reply.error);
-		if (!reply.skipped) showPcloudStatus(`Backed up to pCloud: ${reply.folder ? reply.folder.replace(/\/$/, '') + '/' : ''}${reply.file}`);
+		if (!reply.skipped) showDriveStatus(`Backed up to Google Drive: ${reply.folder ? reply.folder.replace(/\/$/, '') + '/' : ''}${reply.file}`);
 		return true;
 	} catch (error) {
-		showPcloudStatus(`pCloud backup failed: ${(error as Error).message}`);
+		showDriveStatus(`Google Drive backup failed: ${(error as Error).message}`);
 		return false;
 	}
 }
 
-async function handleSaveToPcloud(): Promise<void> {
+async function handleSaveToDrive(): Promise<void> {
 	const button = document.getElementById('clip-btn') as HTMLButtonElement | null;
 	const note = document.getElementById('note-content-field') as HTMLTextAreaElement | null;
 	const name = document.getElementById('note-name-field') as HTMLInputElement | null;
 	if (!note || button?.disabled) return;
 	if (button) button.disabled = true;
-	showPcloudStatus('Uploading Markdown to pCloud…');
+	showDriveStatus('Uploading Markdown to Google Drive…');
 	try {
 		const interpretBtn = document.getElementById('interpret-btn') as HTMLButtonElement;
 		if (currentTemplate && generalSettings.interpreterEnabled && interpretBtn && collectPromptVariables(currentTemplate).length > 0) {
@@ -1335,12 +1335,12 @@ async function handleSaveToPcloud(): Promise<void> {
 			}
 		}
 		const content = await generateFrontmatter(getPropertiesFromDOM()) + note.value;
-		const reply = await sendPcloudClip(content, name?.value || 'Web clip', false);
+		const reply = await sendDriveClip(content, name?.value || 'Web clip', false);
 		if (!reply.ok) throw new Error(reply.error);
-		showPcloudStatus(`Saved to pCloud: ${reply.folder ? reply.folder.replace(/\/$/, '') + '/' : ''}${reply.file}`);
+		showDriveStatus(`Saved to Google Drive: ${reply.folder ? reply.folder.replace(/\/$/, '') + '/' : ''}${reply.file}`);
 		document.getElementById('more-dropdown')?.classList.remove('show');
 	} catch (error) {
-		showPcloudStatus(`pCloud upload failed: ${(error as Error).message}`);
+		showDriveStatus(`Google Drive upload failed: ${(error as Error).message}`);
 	} finally { if (button) button.disabled = false; }
 }
 
@@ -1355,9 +1355,9 @@ function determineMainAction() {
 
 	// Set up actions based on saved behavior
 	switch (loadedSettings.saveBehavior) {
-		case 'saveToPcloud':
-			mainButton.textContent = getMessage('saveToPcloud');
-			mainButton.onclick = () => handleSaveToPcloud();
+		case 'saveToDrive':
+			mainButton.textContent = getMessage('saveToDrive');
+			mainButton.onclick = () => handleSaveToDrive();
 			addSecondaryAction(secondaryActions, 'addToObsidian', () => handleClipObsidian());
 			addSecondaryAction(secondaryActions, 'saveFile', handleSaveToDownloads);
 			addSecondaryAction(secondaryActions, 'copyToClipboard', copyContent);
@@ -1383,7 +1383,7 @@ function determineMainAction() {
 			addSecondaryAction(secondaryActions, 'copyToClipboard', copyContent);
 			addSecondaryAction(secondaryActions, 'saveFile', handleSaveToDownloads);
 	}
-	if (loadedSettings.saveBehavior !== 'saveToPcloud') addSecondaryAction(secondaryActions, 'saveToPcloud', handleSaveToPcloud);
+	if (loadedSettings.saveBehavior !== 'saveToDrive') addSecondaryAction(secondaryActions, 'saveToDrive', handleSaveToDrive);
 }
 
 async function handleClipObsidian(): Promise<void> {
@@ -1472,7 +1472,7 @@ function getActionIcon(actionType: string): string {
 	switch (actionType) {
 		case 'copyToClipboard': return 'copy';
 		case 'saveFile': return 'file-down';
-		case 'saveToPcloud': return 'cloud-upload';
+		case 'saveToDrive': return 'cloud-upload';
 		case 'addToObsidian': return 'pen-line';
 		default: return 'plus';
 	}

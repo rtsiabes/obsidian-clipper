@@ -1,4 +1,4 @@
-import { PcloudFile, pcloudNoteName, PcloudUploadProgress } from './pcloud';
+import { DriveFile, driveNoteName, DriveUploadProgress } from './drive';
 
 interface XMedia { type: string; url?: string; poster?: string; alt?: string }
 export interface XPost { id: string; url: string; handle?: string; author?: string; postedAt?: string; text?: string; links: string[]; media: XMedia[]; truncated?: boolean; quote?: XPost }
@@ -40,11 +40,11 @@ async function fetchMedia(value: string | undefined, remaining: number, fetcher:
 	} catch { return null; }
 }
 
-export async function buildXClip(post: XPost, fetcher = fetch, progress?: PcloudUploadProgress): Promise<PcloudFile[]> {
+export async function buildXClip(post: XPost, fetcher = fetch, progress?: DriveUploadProgress): Promise<DriveFile[]> {
 	if (!post || !/^\d{1,24}$/.test(post.id) || !xPostUrl(post.url)) throw new Error('Could not identify the X post.');
 	const handle = (post.handle || 'post').replace(/[^a-z0-9_]/gi, '');
 	const prefix = `X - @${handle} - ${post.id} - ${crypto.randomUUID().slice(0, 8)}`;
-	const files: PcloudFile[] = [];
+	const files: DriveFile[] = [];
 	let bytes = 0;
 	const savedMedia = new Map<string, string>();
 	async function attach(url?: string): Promise<string> {
@@ -84,5 +84,5 @@ export async function buildXClip(post: XPost, fetcher = fetch, progress?: Pcloud
 		return lines.filter(Boolean).join('\n\n');
 	}
 	const markdown = `---\nsource: "${post.url}"\ncreated: "${new Date().toISOString()}"\n---\n\n${await render(post, false)}${post.quote ? `\n\n${await render(post.quote, true)}` : ''}\n`;
-	return [{ name: pcloudNoteName(prefix), blob: new Blob([markdown], { type: 'text/markdown;charset=utf-8' }) }, ...files];
+	return [{ name: driveNoteName(prefix), blob: new Blob([markdown], { type: 'text/markdown;charset=utf-8' }) }, ...files];
 }

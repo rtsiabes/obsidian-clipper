@@ -1,5 +1,5 @@
 {
-	"saveToPcloud": { "message": "Save to pCloud" },
+	"saveToDrive": { "message": "Save to Google Drive" },
 	"activity": {
 		"message": "Activity"
 	},

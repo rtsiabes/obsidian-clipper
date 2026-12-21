@@ -1,12 +1,14 @@
 {
 	"manifest_version": 3,
 	"default_locale": "en",
-	"name": "Obsidian Web Clipper + pCloud",
+	"name": "Obsidian Web Clipper + Google Drive",
 	"homepage_url": "https://obsidian.md/",
-	"version": "1.8.6.5",
-	"description": "Clip Markdown to Obsidian or pCloud and save individual X posts.",
+	"version": "1.8.6.14",
+	"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsejJyP4GaZS/8Ou/hCDtC/So0K+LgCaDv1wjJ97DRYJYDtVMQGkKc4eQ8gDF59n18BQInc8Iekv8lYw65TGBsPAfdORVHhKNXpKtFnknebsLSLC1gSj8igb1vlSkDB0s5ujwy57f2Rk9bPWVRKLcljDdLjMyL13ZqwI+L/BVr5XiLqIA4mFey06l/dWM5yU4NxGpnidu5FZPwxOU87h1ojymjrU/oJxUcC7G0bymDXxivLOUyFebwQ3CufzJBfeRVeIhopMVojZ57tp4HYmfuvdrWQMgLn015e0ErNy9R2jzWufoPvkFty2t0PQtTjqw1/DP+2uuSxeuRhZeqkrVlQIDAQAB",
+	"description": "Clip Markdown to Obsidian or Google Drive and save individual X posts.",
 	"permissions": [
 		"activeTab",
+		"identity",
 		"clipboardWrite",
 		"commands",
 		"contextMenus",

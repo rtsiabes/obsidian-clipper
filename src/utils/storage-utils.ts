@@ -218,7 +218,8 @@ export async function loadSettings(): Promise<Settings> {
 		stats: { ...defaultSettings.stats, ...data.stats },
 		history: data.history || defaultSettings.history,
 		ratings: data.ratings || defaultSettings.ratings,
-		saveBehavior: data.general_settings?.saveBehavior ?? defaultSettings.saveBehavior
+		saveBehavior: data.general_settings?.saveBehavior && ['addToObsidian', 'saveFile', 'copyToClipboard', 'saveToDrive'].includes(data.general_settings.saveBehavior)
+			? data.general_settings.saveBehavior : defaultSettings.saveBehavior
 	};
 
 	generalSettings = loadedSettings;

@@ -17,15 +17,15 @@ function parseXPostUrl(value) {
 
 (() => {
   'use strict';
-  if (globalThis.clipperPcloudXPlugin) return;
-  globalThis.clipperPcloudXPlugin = true;
+  if (globalThis.clipperDriveXPlugin) return;
+  globalThis.clipperDriveXPlugin = true;
 
   const cards = 'article, [role="article"], [data-testid="tweet"]';
   const quoteSelector = '[data-testid="quoteTweet"], [data-testid="quotedTweet"], [role="link"], [data-href*="/status/"]';
   const textSelector = '[data-testid="tweetText" i], [data-testid="tweet-text" i], [data-testid="postText" i], div[lang][dir]';
   const headerSelector = '[data-testid="User-Name" i], [data-testid="userName" i]';
   const moreSelector = '[data-testid="tweet-text-show-more-link"], [data-testid="tweetTextShowMore"]';
-  const buttonSelector = '[data-clipper-pcloud-x-button]';
+  const buttonSelector = '[data-clipper-drive-x-button]';
   const bookmarkSelector = '[data-testid="bookmark" i], [data-testid="removeBookmark" i], [data-testid="unbookmark" i], [data-testid*="bookmark" i][role="button"], button[data-testid*="bookmark" i], [data-engagement-action="bookmark"] button, button[data-engagement-action="bookmark"]';
   const shareSelector = '[data-testid="share" i], [data-testid="shareButton" i], button[aria-label="Share post" i], button[aria-label="Share" i], button[data-engagement-action="share"], [data-engagement-action="share"] button';
   const replySelector = '[data-testid="reply"], button[data-engagement-action="reply"], [data-engagement-action="reply"] button';
@@ -171,7 +171,7 @@ function parseXPostUrl(value) {
     if (!notice?.isConnected) {
       notice = document.createElement('div');
       notice.setAttribute('role', 'status');
-      notice.className = 'clipper-pcloud-notice';
+      notice.className = 'clipper-drive-notice';
       document.body.append(notice);
     }
     clearTimeout(noticeTimer);
@@ -181,7 +181,7 @@ function parseXPostUrl(value) {
       const close = document.createElement('button');
       close.type = 'button';
       close.textContent = 'Dismiss';
-      close.className = 'clipper-pcloud-notice-dismiss';
+      close.className = 'clipper-drive-notice-dismiss';
       close.addEventListener('click', () => notice.remove());
       notice.append(close);
     }
@@ -195,7 +195,7 @@ function parseXPostUrl(value) {
   async function savePost(post, button) {
     if (button.disabled) return;
     button.disabled = true;
-    showStatus('Saving this X post to pCloud…', 'saving');
+    showStatus('Saving this X post to Google Drive…', 'saving');
     const api = typeof browser !== 'undefined' ? browser : chrome;
     const requestId = crypto.randomUUID();
     let watchdog;
@@ -203,17 +203,17 @@ function parseXPostUrl(value) {
     const timeout = new Promise((_, reject) => { rejectTimeout = reject; });
     function resetWatchdog() {
       clearTimeout(watchdog);
-      watchdog = setTimeout(() => rejectTimeout(new Error('pCloud save stopped responding. Check the last save status in extension settings and your pCloud folder before retrying.')), 45000);
+      watchdog = setTimeout(() => rejectTimeout(new Error('Google Drive save stopped responding. Check the last save status in extension settings and your Google Drive folder before retrying.')), 45000);
     }
     function progress(message) {
-      if (message?.action !== 'pcloud:saveProgress' || message.requestId !== requestId) return;
+      if (message?.action !== 'drive:saveProgress' || message.requestId !== requestId) return;
       resetWatchdog();
       showStatus(message.message, message.state);
     }
     api.runtime.onMessage.addListener(progress);
     resetWatchdog();
     try {
-      const request = { action: 'pcloud:saveXPost', requestId, post: serializablePost(post) };
+      const request = { action: 'drive:saveXPost', requestId, post: serializablePost(post) };
       const response = typeof browser !== 'undefined' ? browser.runtime.sendMessage(request) : new Promise((resolve, reject) => {
         chrome.runtime.sendMessage(request, reply => {
           if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
@@ -223,7 +223,7 @@ function parseXPostUrl(value) {
       const reply = await Promise.race([response, timeout]);
       if (!reply?.ok) throw new Error(reply?.error || 'The extension did not respond.');
       const folder = reply.folder ? reply.folder.replace(/\/$/, '') + '/' : '';
-      showStatus('Saved to pCloud: ' + folder + reply.file + (reply.attachments ? ' (' + reply.attachments + ' media files)' : ''), 'saved');
+      showStatus('Saved to Google Drive: ' + folder + reply.file + (reply.attachments ? ' (' + reply.attachments + ' media files)' : ''), 'saved');
     } catch (error) { showStatus('Save failed: ' + (error.message || 'Could not save this post.')); }
     finally { clearTimeout(watchdog); api.runtime.onMessage.removeListener(progress); button.disabled = false; }
   }
@@ -261,9 +261,9 @@ function parseXPostUrl(value) {
     if (!button) {
       button = document.createElement('button');
       button.type = 'button';
-      button.className = 'clipper-pcloud-x-button';
-      button.setAttribute('data-clipper-pcloud-x-button', '');
-      button.title = 'Save this post to pCloud';
+      button.className = 'clipper-drive-x-button';
+      button.setAttribute('data-clipper-drive-x-button', '');
+      button.title = 'Save this post to Google Drive';
       button.setAttribute('aria-label', button.title);
       button.addEventListener('click', event => {
         event.preventDefault();

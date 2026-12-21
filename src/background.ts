@@ -8,9 +8,9 @@ import { Settings } from './types/types';
 import { debugLog } from './utils/debug';
 import { incrementStat } from './utils/storage-utils';
 import { hasStoredHighlights } from './utils/url-utils';
-import { registerPcloudMessages } from './utils/pcloud-background';
+import { registerDriveMessages } from './utils/drive-background';
 
-registerPcloudMessages();
+registerDriveMessages();
 
 const enMessages: Record<string, { message: string }> = require('./_locales/en/messages.json');
 
@@ -942,6 +942,8 @@ browser.contextMenus?.onClicked?.addListener(async (info, tab) => {
 });
 
 browser.runtime.onInstalled.addListener(() => {
+	// Delete credentials and stale status from the retired backup provider on upgrade.
+	void browser.storage.local.remove(['pcloudDestination', 'pcloudLastSave', 'driveDestination']).catch(() => {});
 	debouncedUpdateContextMenu(-1); // Use a dummy tabId for initial creation
 });
 

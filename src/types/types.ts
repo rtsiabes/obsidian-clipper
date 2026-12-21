@@ -48,7 +48,7 @@ export interface Rating {
 	date: string;
 }
 
-export type SaveBehavior = 'addToObsidian' | 'saveFile' | 'copyToClipboard' | 'saveToPcloud';
+export type SaveBehavior = 'addToObsidian' | 'saveFile' | 'copyToClipboard' | 'saveToDrive';
 
 export interface ReaderSettings {
 	fontSize: number;
