@@ -24,8 +24,22 @@ export async function initializePcloudSettings(): Promise<void> {
 	const connect = document.getElementById('pcloud-connect') as HTMLButtonElement | null;
 	const disconnect = document.getElementById('pcloud-disconnect') as HTMLButtonElement | null;
 	const status = document.getElementById('pcloud-status');
+	const lastSave = document.getElementById('pcloud-last-save');
+	const lastSaveStatus = document.getElementById('pcloud-last-save-status');
 	if (!link || !mode || !requestFields || !directFields || !webDavFields || !folderFields || !username || !password || !folder || !token || !clientId || !secret || !code || !authorize || !region || !backup || !connect || !disconnect || !status || connect.dataset.initialized) return;
 	connect.dataset.initialized = 'true';
+	function showLastSave(raw: unknown) {
+		if (!lastSave || !lastSaveStatus) return;
+		const value = raw && typeof raw === 'object' ? raw as { message?: string; time?: number; state?: string } : undefined;
+		lastSave.classList.toggle('is-hidden', !value?.message);
+		if (!value?.message) return;
+		const time = value.time ? new Date(value.time).toLocaleString() + ' — ' : '';
+		lastSaveStatus.textContent = time + value.message + (value.state === 'saving' && value.time && Date.now() - value.time > 45000 ? ' The save has not reported completion.' : '');
+	}
+	void browser.storage.local.get('pcloudLastSave').then(value => showLastSave(value.pcloudLastSave)).catch(() => {});
+	browser.storage.local.onChanged.addListener(changes => {
+		if (changes.pcloudLastSave) showLastSave(changes.pcloudLastSave.newValue);
+	});
 	let directConnected = false;
 	function updateMode() {
 		requestFields!.classList.toggle('is-hidden', mode!.value !== 'request');

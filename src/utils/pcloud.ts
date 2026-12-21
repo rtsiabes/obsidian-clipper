@@ -4,6 +4,7 @@ export interface PcloudDirectDestination { mode: 'direct'; token: string; region
 export interface PcloudWebDavDestination { mode: 'webdav'; username: string; password: string; region: PcloudRegion; folderPath: string; backupOnSave: boolean }
 export type PcloudDestination = PcloudRequestDestination | PcloudDirectDestination | PcloudWebDavDestination;
 export interface PcloudFile { name: string; blob: Blob }
+export type PcloudUploadProgress = (message: string) => void | Promise<void>;
 
 const hosts = { us: 'api.pcloud.com', eu: 'eapi.pcloud.com' };
 const webDavHosts = { us: 'webdav.pcloud.com', eu: 'ewebdav.pcloud.com' };
@@ -154,20 +155,27 @@ export async function verifyPcloudWebDav(username: string, password: string, reg
 	return destination;
 }
 
-async function uploadWebDav(destination: PcloudWebDavDestination, files: PcloudFile[], fetcher: typeof fetch): Promise<string[]> {
+async function uploadWebDav(destination: PcloudWebDavDestination, files: PcloudFile[], fetcher: typeof fetch, progress?: PcloudUploadProgress): Promise<string[]> {
 	const authorization = webDavAuthorization(destination);
 	const names = files.map(file => file.name);
 	// Upload attachments first so a successful Markdown save has all referenced media available.
 	const order = [...files.keys()].slice(1).concat(0);
 	for (const index of order) {
 		const file = files[index];
+		await progress?.(`Uploading ${index === 0 ? 'Markdown' : 'media'} (${order.indexOf(index) + 1}/${files.length})…`);
 		const extension = /\.[^.]+$/.exec(file.name)?.[0] || '';
 		const stem = extension ? file.name.slice(0, -extension.length) : file.name;
 		for (let attempt = 0; ; attempt++) {
 			const name = attempt ? `${stem} (${attempt + 1})${extension}` : file.name;
-			const response = await fetcher(webDavUrl(destination, name), { method: 'PUT', body: file.blob,
-				headers: { Authorization: authorization, 'If-None-Match': '*', 'Content-Type': file.blob.type || 'application/octet-stream' },
-				credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(120000) });
+			let response: Response;
+			try {
+				response = await fetcher(webDavUrl(destination, name), { method: 'PUT', body: file.blob,
+					headers: { Authorization: authorization, 'If-None-Match': '*', 'Content-Type': file.blob.type || 'application/octet-stream' },
+					credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(25000) });
+			} catch (error) {
+				if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) throw new Error(`pCloud WebDAV timed out uploading ${name}. Check your connection and pCloud folder before retrying.`);
+				throw new Error(`Could not reach pCloud WebDAV while uploading ${name}. Check your connection and storage region.`);
+			}
 			if (response.status === 412) {
 				if (index !== 0 || attempt >= 99) throw new Error('A file with the same name already exists in the pCloud folder. Try saving again.');
 				continue;
@@ -180,10 +188,10 @@ async function uploadWebDav(destination: PcloudWebDavDestination, files: PcloudF
 	return names;
 }
 
-export async function uploadPcloudFiles(destination: PcloudDestination, files: PcloudFile[], fetcher = fetch): Promise<string[]> {
+export async function uploadPcloudFiles(destination: PcloudDestination, files: PcloudFile[], fetcher = fetch, progress?: PcloudUploadProgress): Promise<string[]> {
 	if (!files.length) throw new Error('No files to save.');
 	if (destination.mode === 'direct') return uploadDirect(destination, files, fetcher);
-	if (destination.mode === 'webdav') return uploadWebDav(destination, files, fetcher);
+	if (destination.mode === 'webdav') return uploadWebDav(destination, files, fetcher, progress);
 	await requestPcloud(destination, files, fetcher);
 	return files.map(file => file.name);
 }

@@ -167,7 +167,7 @@ function parseXPostUrl(value) {
 
   let notice;
   let noticeTimer;
-  function showStatus(message) {
+  function showStatus(message, state = 'failed') {
     if (!notice?.isConnected) {
       notice = document.createElement('div');
       notice.setAttribute('role', 'status');
@@ -176,7 +176,15 @@ function parseXPostUrl(value) {
     }
     clearTimeout(noticeTimer);
     notice.textContent = message;
-    noticeTimer = setTimeout(() => notice.remove(), 6000);
+    if (state === 'saved') noticeTimer = setTimeout(() => notice.remove(), 12000);
+    if (state === 'failed') {
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.textContent = 'Dismiss';
+      close.className = 'clipper-pcloud-notice-dismiss';
+      close.addEventListener('click', () => notice.remove());
+      notice.append(close);
+    }
   }
 
   function serializablePost(post) {
@@ -187,15 +195,37 @@ function parseXPostUrl(value) {
   async function savePost(post, button) {
     if (button.disabled) return;
     button.disabled = true;
-    showStatus('Saving this X post to pCloud…');
+    showStatus('Saving this X post to pCloud…', 'saving');
+    const api = typeof browser !== 'undefined' ? browser : chrome;
+    const requestId = crypto.randomUUID();
+    let watchdog;
+    let rejectTimeout;
+    const timeout = new Promise((_, reject) => { rejectTimeout = reject; });
+    function resetWatchdog() {
+      clearTimeout(watchdog);
+      watchdog = setTimeout(() => rejectTimeout(new Error('pCloud save stopped responding. Check the last save status in extension settings and your pCloud folder before retrying.')), 45000);
+    }
+    function progress(message) {
+      if (message?.action !== 'pcloud:saveProgress' || message.requestId !== requestId) return;
+      resetWatchdog();
+      showStatus(message.message, message.state);
+    }
+    api.runtime.onMessage.addListener(progress);
+    resetWatchdog();
     try {
-      const api = typeof browser !== 'undefined' ? browser : chrome;
-      const reply = await api.runtime.sendMessage({ action: 'pcloud:saveXPost', post: serializablePost(post) });
+      const request = { action: 'pcloud:saveXPost', requestId, post: serializablePost(post) };
+      const response = typeof browser !== 'undefined' ? browser.runtime.sendMessage(request) : new Promise((resolve, reject) => {
+        chrome.runtime.sendMessage(request, reply => {
+          if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+          else resolve(reply);
+        });
+      });
+      const reply = await Promise.race([response, timeout]);
       if (!reply?.ok) throw new Error(reply?.error || 'The extension did not respond.');
       const folder = reply.folder ? reply.folder.replace(/\/$/, '') + '/' : '';
-      showStatus('Saved to pCloud: ' + folder + reply.file + (reply.attachments ? ' (' + reply.attachments + ' media files)' : ''));
-    } catch (error) { showStatus(error.message || 'Could not save this post.'); }
-    finally { button.disabled = false; }
+      showStatus('Saved to pCloud: ' + folder + reply.file + (reply.attachments ? ' (' + reply.attachments + ' media files)' : ''), 'saved');
+    } catch (error) { showStatus('Save failed: ' + (error.message || 'Could not save this post.')); }
+    finally { clearTimeout(watchdog); api.runtime.onMessage.removeListener(progress); button.disabled = false; }
   }
 
   function actionSlot(control, bar) {

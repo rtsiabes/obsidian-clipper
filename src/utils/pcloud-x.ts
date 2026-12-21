@@ -1,4 +1,4 @@
-import { PcloudFile, pcloudNoteName } from './pcloud';
+import { PcloudFile, pcloudNoteName, PcloudUploadProgress } from './pcloud';
 
 interface XMedia { type: string; url?: string; poster?: string; alt?: string }
 export interface XPost { id: string; url: string; handle?: string; author?: string; postedAt?: string; text?: string; links: string[]; media: XMedia[]; truncated?: boolean; quote?: XPost }
@@ -40,7 +40,7 @@ async function fetchMedia(value: string | undefined, remaining: number, fetcher:
 	} catch { return null; }
 }
 
-export async function buildXClip(post: XPost, fetcher = fetch): Promise<PcloudFile[]> {
+export async function buildXClip(post: XPost, fetcher = fetch, progress?: PcloudUploadProgress): Promise<PcloudFile[]> {
 	if (!post || !/^\d{1,24}$/.test(post.id) || !xPostUrl(post.url)) throw new Error('Could not identify the X post.');
 	const handle = (post.handle || 'post').replace(/[^a-z0-9_]/gi, '');
 	const prefix = `X - @${handle} - ${post.id} - ${crypto.randomUUID().slice(0, 8)}`;
@@ -51,6 +51,7 @@ export async function buildXClip(post: XPost, fetcher = fetch): Promise<PcloudFi
 		if (!url) return '';
 		const existing = savedMedia.get(url);
 		if (existing) return existing;
+		await progress?.('Downloading post media…');
 		const blob = await fetchMedia(url, archiveLimit - bytes, fetcher);
 		if (!blob) return '';
 		const extension = ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif', 'video/mp4': 'mp4', 'video/webm': 'webm' } as Record<string, string>)[blob.type];

@@ -115,4 +115,12 @@ describe('pCloud WebDAV', () => {
 		const missing = vi.fn(async () => new Response(null, { status: 404 }));
 		await expect(verifyPcloudWebDav('user@example.com', 'secret', 'us', '/WebArchive', missing as typeof fetch)).rejects.toThrow('does not exist');
 	});
+
+	it('reports a WebDAV upload timeout with the filename and emits progress before uploading', async () => {
+		const destination = { mode: 'webdav' as const, username: 'user@example.com', password: 'secret', region: 'us' as const, folderPath: '/WebArchive', backupOnSave: false };
+		const upload = vi.fn(async () => { throw new DOMException('Timeout', 'TimeoutError'); });
+		const progress = vi.fn();
+		await expect(uploadPcloudFiles(destination, [{ name: 'Note.md', blob: new Blob(['text']) }], upload as typeof fetch, progress)).rejects.toThrow('timed out uploading Note.md');
+		expect(progress).toHaveBeenCalledWith('Uploading Markdown (1/1)…');
+	});
 });

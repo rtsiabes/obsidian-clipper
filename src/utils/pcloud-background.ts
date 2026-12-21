@@ -3,6 +3,29 @@ import { exchangePcloudCode, parsePcloudRequest, PcloudDestination, pcloudNoteNa
 import { buildXClip, XPost } from './pcloud-x';
 
 const storageKey = 'pcloudDestination';
+const lastSaveKey = 'pcloudLastSave';
+
+async function trackSave(request: Record<string, any>, sender: browser.Runtime.MessageSender, save: (progress: (message: string) => Promise<void>) => Promise<{ ok: true; file: string; folder?: string; attachments?: number }>) {
+	const update = async (message: string, state: 'saving' | 'saved' | 'failed') => {
+		await browser.storage.local.set({ [lastSaveKey]: { message, state, time: Date.now() } }).catch(() => {});
+		if (request.action === 'pcloud:saveXPost' && typeof request.requestId === 'string' && sender.tab?.id !== undefined) {
+			await browser.tabs.sendMessage(sender.tab.id, { action: 'pcloud:saveProgress', requestId: request.requestId, message, state }, { frameId: 0 }).catch(() => {});
+		}
+	};
+	// Keep the extension worker active while fetching media and uploading multiple files.
+	const keepAlive = setInterval(() => { void browser.runtime.getPlatformInfo().catch(() => {}); }, 15000);
+	try {
+		await update('Preparing clip…', 'saving');
+		const result = await save(message => update(message, 'saving'));
+		const folder = result.folder ? result.folder.replace(/\/$/, '') + '/' : '';
+		await update(`Saved to pCloud: ${folder}${result.file}`, 'saved');
+		return result;
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		await update(`pCloud save failed: ${message}`, 'failed');
+		throw error;
+	} finally { clearInterval(keepAlive); }
+}
 
 async function destination(): Promise<PcloudDestination | undefined> {
 	return (await browser.storage.local.get(storageKey))[storageKey] as PcloudDestination | undefined;
@@ -24,9 +47,13 @@ async function handle(request: Record<string, any>, sender: browser.Runtime.Mess
 			await browser.tabs.create({ url: browser.runtime.getURL('settings.html?section=general') });
 			throw new Error('Connect pCloud in General settings, then save the post again.');
 		}
-		const files = await buildXClip(request.post as XPost);
-		const names = await uploadPcloudFiles(config, files);
-		return { ok: true, file: names[0], folder: 'folderPath' in config ? config.folderPath : undefined, attachments: files.length - 1 };
+		return trackSave(request, sender, async progress => {
+			await progress('Extracting post and downloading media…');
+			const files = await buildXClip(request.post as XPost, fetch, progress);
+			await progress(`Uploading ${files.length} file${files.length === 1 ? '' : 's'} to pCloud…`);
+			const names = await uploadPcloudFiles(config, files, fetch, progress);
+			return { ok: true, file: names[0], folder: 'folderPath' in config ? config.folderPath : undefined, attachments: files.length - 1 };
+		});
 	}
 	if (!extensionPage) throw new Error('Open the extension settings to connect pCloud.');
 	if (request.action === 'pcloud:get') {
@@ -80,8 +107,11 @@ async function handle(request: Record<string, any>, sender: browser.Runtime.Mess
 		if (!config) throw new Error('Connect pCloud in General settings first.');
 		if (typeof request.content !== 'string' || request.content.length > 48 * 1024 * 1024) throw new Error('Invalid or oversized Markdown clip.');
 		const name = pcloudNoteName(String(request.name || 'Web clip'));
-		const names = await uploadPcloudFiles(config, [{ name, blob: new Blob([request.content], { type: 'text/markdown;charset=utf-8' }) }]);
-		return { ok: true, file: names[0], folder: 'folderPath' in config ? config.folderPath : undefined };
+		return trackSave(request, sender, async progress => {
+			await progress('Uploading Markdown to pCloud…');
+			const names = await uploadPcloudFiles(config, [{ name, blob: new Blob([request.content], { type: 'text/markdown;charset=utf-8' }) }], fetch, progress);
+			return { ok: true, file: names[0], folder: 'folderPath' in config ? config.folderPath : undefined };
+		});
 	}
 	throw new Error('Unknown pCloud action.');
 }

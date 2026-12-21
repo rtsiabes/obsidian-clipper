@@ -2,7 +2,7 @@
 	"manifest_version": 3,
 	"name": "Obsidian Web Clipper + pCloud",
 	"homepage_url": "https://obsidian.md/",
-	"version": "1.8.6.4",
+	"version": "1.8.6.5",
 	"description": "Clip Markdown to Obsidian or pCloud and save individual X posts.",
 	"permissions": [
 		"activeTab",
